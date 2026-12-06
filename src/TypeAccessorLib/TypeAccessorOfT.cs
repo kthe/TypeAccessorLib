@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace TypeAccessorLib;
 
@@ -11,6 +12,11 @@ public sealed class TypeAccessor<T>
 {
     private static readonly Lazy<TypeAccessor<T>> Shared = new(Create);
     private readonly Dictionary<string, MemberAccessor<T>> _members;
+
+    private Func<T, string, object?>? _namedGetter;
+    private Lazy<Func<T, string, object?>>? _compileGetter;
+    private int _startedNamedReads;
+    private readonly Lazy<Action<T, string, object?>>? _namedSetter;
 
     /// <summary>Discovers the members available for runtime access.</summary>
     [RequiresDynamicCode("Runtime accessors compile expression trees.")]
@@ -31,6 +37,10 @@ public sealed class TypeAccessor<T>
         }
 
         Members = Array.AsReadOnly(_members.Values.ToArray());
+        if (Members.Count != 0)
+        {
+            _namedSetter = new(() => NamedDispatch<T>.Setter(this));
+        }
     }
 
     /// <summary>Adds supported public instance members declared or inherited by a type.</summary>
@@ -121,11 +131,49 @@ public sealed class TypeAccessor<T>
     /// <exception cref="ArgumentNullException"><paramref name="instance"/> or <paramref name="name"/> is null.</exception>
     /// <exception cref="KeyNotFoundException">The member does not exist or is unsupported.</exception>
     /// <exception cref="InvalidOperationException">The member is not readable.</exception>
-    [RequiresDynamicCode("Runtime accessors compile expression trees.")]
+    [RequiresDynamicCode("Runtime accessors generate code for member access.")]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public object? Get(T instance, string name)
     {
-        object? value = GetMember(name).Get(instance);
-        return value;
+        if (Volatile.Read(ref _namedGetter) is { } getter && name is not null && instance is not null)
+        {
+            return getter(instance, name);
+        }
+        return ReadFirstOrCompile(instance, name);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    [RequiresDynamicCode("Runtime accessors generate code for member access.")]
+    private object? ReadFirstOrCompile(T? instance, string? name)
+    {
+        if (name is null || instance is null || Members.Count == 0)
+        {
+            return GetMember(name!).Get(instance!);
+        }
+
+        // Types that are read once skip emission. Publish the fast delegate on the second read.
+        if (Interlocked.CompareExchange(ref _startedNamedReads, 1, 0) == 0)
+        {
+            var member = GetMember(name);
+            member.EnsureReadable();
+            if (member.ReflectionMember is PropertyInfo property)
+            {
+                return property.GetValue(instance, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null);
+            }
+
+            var field = (FieldInfo)member.ReflectionMember;
+            // Keep the emitted volatile prefix when a field requires it.
+            if (!field.GetRequiredCustomModifiers().Contains(typeof(IsVolatile)))
+            {
+                return field.GetValue(instance);
+            }
+        }
+
+        var compile = LazyInitializer.EnsureInitialized(ref _compileGetter,
+            () => new Lazy<Func<T, string, object?>>(() => NamedDispatch<T>.Getter(this)));
+        var getter = compile.Value;
+        Volatile.Write(ref _namedGetter, getter);
+        return getter(instance, name);
     }
 
     /// <summary>Reads a member whose declared type exactly matches <typeparamref name="TValue"/>.</summary>
@@ -153,10 +201,15 @@ public sealed class TypeAccessor<T>
     /// <exception cref="InvalidOperationException">The member is not writable.</exception>
     /// <exception cref="InvalidCastException">The value is incompatible with the member type.</exception>
     /// <exception cref="NullReferenceException">A null value is assigned to a non-nullable value type.</exception>
-    [RequiresDynamicCode("Runtime accessors compile expression trees.")]
+    [RequiresDynamicCode("Runtime accessors generate code for member access.")]
     public void Set(T instance, string name, object? value)
     {
-        GetMember(name).Set(instance, value);
+        if (_namedSetter is { } setter && name is not null && instance is not null)
+        {
+            setter.Value(instance, name, value);
+            return;
+        }
+        GetMember(name!).Set(instance!, value);
     }
 
     /// <summary>Creates the shared accessor on first use.</summary>

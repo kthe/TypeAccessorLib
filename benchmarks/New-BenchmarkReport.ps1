@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$RunDirectory,
-    [switch]$PublishSnapshot
+    [switch]$PublishSnapshot,
+    [datetime]$MeasuredOn = (Get-Date)
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,10 +47,10 @@ function Convert-Measurement([string]$Text, [string]$Kind)
     }
 
     $number = [double]::Parse($match.Groups[1].Value, [Globalization.NumberStyles]::AllowDecimalPoint -bor [Globalization.NumberStyles]::AllowThousands, $invariant)
-    $unit = $match.Groups[2].Value
+    $unit = $match.Groups[2].Value -replace '^[\u00b5\u03bc]s$', 'us'
     $factors = if ($Kind -eq "time")
     {
-        @{ ns = 1; us = 1000; "${micro}s" = 1000; "${greekMicro}s" = 1000; ms = 1000000; s = 1000000000 }
+        @{ ns = 1; us = 1000; ms = 1000000; s = 1000000000 }
     }
     else
     {
@@ -262,12 +263,9 @@ foreach ($metric in @("Time", "Allocation"))
     $svgPath = Join-Path $RunDirectory $fileName
     [IO.File]::WriteAllText($svgPath, $svg.ToString(), [Text.UTF8Encoding]::new($false))
     Write-Host "Created $svgPath"
+}
 
-    if ($PublishSnapshot)
-    {
-        $snapshotDirectory = Join-Path $PSScriptRoot "..\docs\performance"
-        [void](New-Item -ItemType Directory -Path $snapshotDirectory -Force)
-        Copy-Item -LiteralPath $svgPath -Destination (Join-Path $snapshotDirectory $fileName)
-        Write-Host "Updated snapshot $snapshotDirectory\$fileName"
-    }
+if ($PublishSnapshot)
+{
+    & (Join-Path $PSScriptRoot 'Update-BenchmarkSnapshot.ps1') -RunDirectory $RunDirectory -MeasuredOn $MeasuredOn
 }

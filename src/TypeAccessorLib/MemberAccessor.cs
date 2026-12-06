@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -12,9 +11,9 @@ public sealed class MemberAccessor<T>
     where T : class
 {
     private readonly MemberInfo _member;
-    private readonly Lazy<Func<T, object?>> _getter;
-    private readonly Lazy<Action<T, object?>> _setter;
-    private readonly ConcurrentDictionary<Type, object> _typed = new();
+    private Lazy<Func<T, object?>>? _getter;
+    private Lazy<Action<T, object?>>? _setter;
+    private object? _typed;
 
     /// <summary>Creates metadata and lazily compiled delegates for a member.</summary>
     /// <param name="member">The reflected member.</param>
@@ -38,10 +37,9 @@ public sealed class MemberAccessor<T>
             CanRead = true;
             CanWrite = !field.IsInitOnly && !field.IsLiteral;
         }
-
-        _getter = new Lazy<Func<T, object?>>(CreateGetter);
-        _setter = new Lazy<Action<T, object?>>(CreateSetter);
     }
+
+    internal MemberInfo ReflectionMember => _member;
 
     /// <summary>Gets the exact member name.</summary>
     public string Name { get; }
@@ -65,8 +63,10 @@ public sealed class MemberAccessor<T>
     {
         ArgumentNullException.ThrowIfNull(instance);
         EnsureReadable();
-        object? value = _getter.Value(instance);
-        return value;
+        // Named access emits its own dispatch. Allocate per-member state only when used.
+        var getter = Volatile.Read(ref _getter) ??
+            LazyInitializer.EnsureInitialized(ref _getter, () => new Lazy<Func<T, object?>>(CreateGetter));
+        return getter.Value(instance);
     }
 
     /// <summary>Writes a value without conversion.</summary>
@@ -81,7 +81,9 @@ public sealed class MemberAccessor<T>
     {
         ArgumentNullException.ThrowIfNull(instance);
         EnsureWritable();
-        _setter.Value(instance, value);
+        var setter = Volatile.Read(ref _setter) ??
+            LazyInitializer.EnsureInitialized(ref _setter, () => new Lazy<Action<T, object?>>(CreateSetter));
+        setter.Value(instance, value);
     }
 
     /// <summary>Gets a reusable accessor for the exact declared member type.</summary>
@@ -91,14 +93,21 @@ public sealed class MemberAccessor<T>
     [RequiresDynamicCode("Runtime accessors compile expression trees.")]
     public MemberAccessor<T, TValue> As<TValue>()
     {
+        // There is only one possible closed accessor type per member.
+        if (Volatile.Read(ref _typed) is MemberAccessor<T, TValue> cached)
+        {
+            return cached;
+        }
+
         // Exact types avoid hidden conversions and ensure the typed path does not box value types.
         if (ValueType != typeof(TValue))
         {
             throw new ArgumentException($"Member '{Name}' has type '{ValueType}', not '{typeof(TValue)}'.");
         }
 
-        object accessor = _typed.GetOrAdd(typeof(TValue), _ => new MemberAccessor<T, TValue>(this, _member));
-        return (MemberAccessor<T, TValue>)accessor;
+        var created = new MemberAccessor<T, TValue>(this, _member);
+        object? previous = Interlocked.CompareExchange(ref _typed, created, null);
+        return (MemberAccessor<T, TValue>?)previous ?? created;
     }
 
     /// <summary>Checks that reading is supported.</summary>

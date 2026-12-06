@@ -4,6 +4,8 @@ TypeAccessorLib is an early-stage .NET library for accessing public instance
 properties and fields by name. It caches type metadata and compiles access
 delegates on first use.
 
+[Latest performance results](#latest-benchmark-results)
+
 For mapping `DbDataReader` rows to objects, see the optional
 [TypeAccessorLib.Data package](https://github.com/kthe/TypeAccessorLib/tree/main/src/TypeAccessorLib.Data).
 
@@ -213,16 +215,76 @@ confidence intervals. Direct access may be optimized below the measurement
 resolution. This is a steady-state microbenchmark, not a measure of startup,
 other member types or whole-application performance.
 
-Each run includes `TypeAccessorLib-comparison.html` and SVG charts with
-read/write elapsed time and managed allocation for both runtimes. Open the
-HTML file in a browser; its links lead to the per-runtime CSV and detailed
-statistics. Both runtimes use the same scale within each chart. To replace the
-checked-in chart snapshot, run the following command and update the environment
-and results below to describe the same run:
+Each run includes `TypeAccessorLib-comparison.html`, SVG charts, and raw
+BenchmarkDotNet results. The latest runtime-name comparison and its chart are
+included in the README snapshot.
 
 ```powershell
 .\benchmarks\Run-Benchmarks.ps1 -Short -PublishSnapshot
 ```
+
+### Latest benchmark results
+
+<!-- BEGIN BENCHMARK SNAPSHOT -->
+Measured **2026-12-06** with FastMember 1.5.0. Values are mean time per operation.
+Warm-path results use BenchmarkDotNet ShortRun (1 launch, 3 warmups and 3 measured iterations).
+First-use rows use 12 cold-start launches with one operation each. Treat small differences as directional.
+BenchmarkDotNet v0.16.0-preview.2, Windows 11 (10.0.26300.9974)
+AMD Ryzen 5 5600X 3.70GHz, 1 CPU, 12 logical and 6 physical cores
+
+### Repeated access by name
+
+Both libraries receive an object instance and a runtime name. Writes use
+pre-boxed values. Read allocations include boxing where applicable.
+
+| Runtime | Model | Operation | TypeAccessorLib | FastMember | TypeAccessorLib allocated | FastMember allocated |
+|---|---|---|---:|---:|---:|---:|
+| .NET 11 | Counter (1 member) | Read | 9.063 ns | 14.692 ns | 24 B | 24 B |
+| .NET 11 | Counter (1 member) | Write | 4.430 ns | 9.572 ns | 0 B | 0 B |
+| .NET 11 | Order (8 members) | Read | 10.324 ns | 17.258 ns | 16 B | 16 B |
+| .NET 11 | Order (8 members) | Write | 6.242 ns | 11.629 ns | 0 B | 0 B |
+| .NET 11 | Invoice export (34 members) | Read | 12.565 ns | 14.220 ns | 8 B | 8 B |
+| .NET 11 | Invoice export (34 members) | Write | 6.409 ns | 11.945 ns | 0 B | 0 B |
+| .NET 11 | Sensor frame (64 members) | Read | 10.606 ns | 26.626 ns | 24 B | 24 B |
+| .NET 11 | Sensor frame (64 members) | Write | 8.396 ns | 14.537 ns | 0 B | 0 B |
+| .NET 10 | Counter (1 member) | Read | 10.635 ns | 14.068 ns | 24 B | 24 B |
+| .NET 10 | Counter (1 member) | Write | 4.410 ns | 10.841 ns | 0 B | 0 B |
+| .NET 10 | Order (8 members) | Read | 11.269 ns | 14.180 ns | 16 B | 16 B |
+| .NET 10 | Order (8 members) | Write | 7.295 ns | 15.436 ns | 0 B | 0 B |
+| .NET 10 | Invoice export (34 members) | Read | 9.607 ns | 15.870 ns | 8 B | 8 B |
+| .NET 10 | Invoice export (34 members) | Write | 6.240 ns | 11.605 ns | 0 B | 0 B |
+| .NET 10 | Sensor frame (64 members) | Read | 12.995 ns | 27.070 ns | 24 B | 24 B |
+| .NET 10 | Sensor frame (64 members) | Write | 6.047 ns | 18.936 ns | 0 B | 0 B |
+
+### Access paths on an integer property
+
+Reads and writes to one int property. The typed paths resolve the member before timing.
+
+| Path | .NET 11 read | .NET 11 write | .NET 10 read | .NET 10 write |
+|---|---:|---:|---:|---:|
+| Direct C# | 1.0297 ns / 0 B | 0.9939 ns / 0 B | 1.0833 ns / 0 B | 0.9546 ns / 0 B |
+| Cached reflection | 9.9429 ns / 24 B | 12.8452 ns / 24 B | 11.5196 ns / 24 B | 12.7082 ns / 24 B |
+| FastMember (named) | 10.8739 ns / 24 B | 11.6067 ns / 24 B | 13.2353 ns / 24 B | 11.3926 ns / 24 B |
+| TypeAccessorLib (named) | 4.7793 ns / 24 B | 5.4186 ns / 24 B | 4.9891 ns / 24 B | 5.6167 ns / 24 B |
+| TypeAccessorLib (typed) | 2.2992 ns / 0 B | 2.2677 ns / 0 B | 2.3688 ns / 0 B | 2.2354 ns / 0 B |
+| Generated (named) | 11.4020 ns / 0 B | 13.0181 ns / 24 B | 8.4717 ns / 0 B | 11.4658 ns / 24 B |
+| Generated (typed) | 1.3765 ns / 0 B | 1.4821 ns / 0 B | 1.4845 ns / 0 B | 1.5640 ns / 0 B |
+
+![Warm runtime name lookup latency for TypeAccessorLib and FastMember](docs/performance/runtime-name-latency.svg)
+
+### First use on .NET 11
+
+Each operation creates an accessor and reads one member. Allocations are per operation.
+
+| Workload | TypeAccessorLib | FastMember | TypeAccessorLib allocated | FastMember allocated |
+|---|---:|---:|---:|---:|
+| First order read in a fresh process | 4.833 ms | 7.602 ms | n/a | n/a |
+| First read of an unseen type in a warm process | 186.6 μs | 1,129.4 μs | 4.95 KB | 15.94 KB |
+<!-- END BENCHMARK SNAPSHOT -->
+
+The complete tables above are refreshed with
+`.\benchmarks\Run-Benchmarks.ps1 -PublishSnapshot`. The original examples
+below explain the individual access paths.
 
 ### What the scenarios mean
 
@@ -314,6 +376,9 @@ timed operations. Generated access has its own supported-shape limitations;
 the runtime paths require dynamic code and reflection.
 
 ### Example results
+
+The table below is the original single-property comparison. Current
+runtime-name results for several model shapes and API paths appear above.
 
 Short run on December 6, 2026: Windows 11, AMD Ryzen 5 5600X, .NET 11.0.0
 and .NET 10.0.15, SDK 11.0.100, BenchmarkDotNet 0.16.0-preview.2, uncommitted
