@@ -6,6 +6,11 @@ delegates on first use.
 
 [Latest performance results](#latest-benchmark-results)
 
+```powershell
+dotnet add package TypeAccessorLib --version 1.0.0
+dotnet add package TypeAccessorLib.Data --version 1.0.0
+```
+
 For mapping `DbDataReader` rows to objects, see the optional
 [TypeAccessorLib.Data package](https://github.com/kthe/TypeAccessorLib/tree/main/src/TypeAccessorLib.Data).
 

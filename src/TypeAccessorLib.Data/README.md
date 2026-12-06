@@ -4,6 +4,10 @@ The optional `TypeAccessorLib.Data` package maps `DbDataReader` rows to new
 objects using cached TypeAccessorLib member accessors. It does not depend on
 Dapper or Entity Framework. It targets .NET 10 and .NET 11.
 
+```powershell
+dotnet add package TypeAccessorLib.Data --version 1.0.0
+```
+
 ```csharp
 using System.Data;
 using TypeAccessorLib.Data;

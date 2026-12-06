@@ -4,11 +4,12 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Cached runtime access to public properties and fields.</Description>
     <PackageId>TypeAccessorLib</PackageId>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <Authors>kthe</Authors>
     <RepositoryUrl>https://github.com/kthe/TypeAccessorLib</RepositoryUrl>
     <PackageProjectUrl>https://github.com/kthe/TypeAccessorLib</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>Initial stable release. See the repository changelog.</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\TypeAccessorLib.SourceGeneration\TypeAccessorLib.SourceGeneration.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="TargetFramework" />
