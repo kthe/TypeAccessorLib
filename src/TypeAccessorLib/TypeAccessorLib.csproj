@@ -12,8 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\TypeAccessorLib.SourceGeneration\TypeAccessorLib.SourceGeneration.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="TargetFramework" />
-    <None Include="..\TypeAccessorLib.SourceGeneration\bin\$(Configuration)\netstandard2.0\TypeAccessorLib.SourceGeneration.dll" Pack="true" PackagePath="analyzers\dotnet\cs\" Visible="false" />
-    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
-    <None Include="..\..\docs\performance\*.svg" Pack="true" PackagePath="docs\performance\" />
+    <None Include="..\TypeAccessorLib.SourceGeneration\bin\$(Configuration)\netstandard2.0\TypeAccessorLib.SourceGeneration.dll" Pack="true" PackagePath="analyzers/dotnet/cs/TypeAccessorLib.SourceGeneration.dll" Visible="false" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="README.md" />
+    <None Include="..\..\docs\performance\*.svg" Pack="true" PackagePath="docs/performance/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

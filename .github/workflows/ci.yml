@@ -85,7 +85,8 @@ jobs:
             try {
               foreach ($asset in $assets) {
                 if ($null -eq $package.GetEntry($asset)) {
-                  throw "$path is missing $asset"
+                  $entries = ($package.Entries.FullName -join ", ")
+                  throw "$path is missing $asset. Package entries: $entries"
                 }
               }
             }
