@@ -175,8 +175,11 @@ dotnet publish tests\TypeAccessorLib.AotSmoke\TypeAccessorLib.AotSmoke.csproj -c
 
 GitHub CI tests .NET 10 and 11 on Windows, Linux and macOS, checks formatting,
 builds the benchmarks, verifies both packages with an isolated consumer, and
-runs the Windows x64 Native AOT smoke test. Packages are uploaded as CI
-artifacts; CI does not publish to NuGet.
+runs the Windows x64 Native AOT smoke test. Release candidates are built from
+`main` by the manual **Prepare release packages** workflow. Publishing a GitHub
+release with the validated package and symbol assets triggers the
+`Publish NuGet packages` workflow, which uses NuGet trusted publishing with
+GitHub OIDC and no long-lived NuGet API key.
 
 ## Reproduce the benchmarks
 

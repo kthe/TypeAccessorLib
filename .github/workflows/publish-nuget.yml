@@ -1,0 +1,222 @@
+name: Publish NuGet packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to publish
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.release.outputs.commit }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Resolve release tag
+        id: release
+        env:
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${EVENT_TAG:-$INPUT_TAG}"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Expected a NuGet SemVer release tag beginning with v, without build metadata."
+            exit 1
+          fi
+          version="${tag#v}"
+          IFS='.-' read -r major minor patch prerelease _ <<< "$version"
+          for numeric in "$major" "$minor" "$patch"; do
+            if [[ ! "$numeric" =~ ^(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::Release version has an invalid numeric identifier."
+              exit 1
+            fi
+          done
+          if [ -n "$prerelease" ]; then
+            prerelease="${version#*-}"
+            IFS='.' read -ra identifiers <<< "$prerelease"
+            for identifier in "${identifiers[@]}"; do
+              if [[ "$identifier" =~ ^0[0-9]+$ ]]; then
+                echo "::error::Prerelease numeric identifiers cannot have leading zeros."
+                exit 1
+              fi
+            done
+          fi
+          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" != "false" ]; then
+            echo "::error::Publishing requires a non-draft GitHub release."
+            exit 1
+          fi
+          commit="$(git rev-parse "refs/tags/$tag^{commit}")"
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::Release tag $tag is not reachable from origin/main."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.release.outputs.commit }}
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Verify release versions
+        env:
+          PACKAGE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          for project in \
+            src/TypeAccessorLib/TypeAccessorLib.csproj \
+            src/TypeAccessorLib.Data/TypeAccessorLib.Data.csproj
+          do
+            project_version="$(dotnet msbuild "$project" -getProperty:Version)"
+            if [ "$project_version" != "$PACKAGE_VERSION" ]; then
+              echo "::error::Release tag $PACKAGE_VERSION does not match $project version $project_version."
+              exit 1
+            fi
+          done
+      - run: dotnet test TypeAccessorLib.slnx -c Release -warnaserror
+      - name: Download release assets
+        env:
+          PACKAGE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p artifacts/nuget
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "TypeAccessorLib.${PACKAGE_VERSION}.nupkg" \
+            --pattern "TypeAccessorLib.${PACKAGE_VERSION}.snupkg" \
+            --pattern "TypeAccessorLib.Data.${PACKAGE_VERSION}.nupkg" \
+            --pattern "TypeAccessorLib.Data.${PACKAGE_VERSION}.snupkg" \
+            --dir artifacts/nuget
+      - name: Verify release assets
+        env:
+          EXPECTED_COMMIT: ${{ steps.release.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          for package_id in TypeAccessorLib TypeAccessorLib.Data; do
+            directory="/tmp/${package_id//./-}-release"
+            rm -rf "$directory"
+            unzip -q "artifacts/nuget/${package_id}.${PACKAGE_VERSION}.nupkg" -d "$directory"
+            nuspec="$(find "$directory" -maxdepth 1 -type f -name '*.nuspec' -print -quit)"
+            if ! grep -Fq "<id>$package_id</id>" "$nuspec" ||
+               ! grep -Fq "<version>$PACKAGE_VERSION</version>" "$nuspec" ||
+               ! grep -Fq "commit=\"$EXPECTED_COMMIT\"" "$nuspec"; then
+              echo "::error::GitHub release package metadata does not match the immutable release tag."
+              exit 1
+            fi
+          done
+          for package in artifacts/nuget/*.nupkg artifacts/nuget/*.snupkg; do
+            gh attestation verify "$package" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow kthe/TypeAccessorLib/.github/workflows/release.yml@refs/heads/main \
+              --source-digest "$EXPECTED_COMMIT" \
+              --source-ref refs/heads/main \
+              --deny-self-hosted-runners
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nuget-packages-${{ steps.release.outputs.version }}
+          path: artifacts/nuget/*
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: nuget.org
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: nuget-packages-${{ needs.prepare.outputs.version }}
+          path: artifacts/nuget
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: artifacts/nuget/*
+      - name: NuGet login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: nuget
+        with:
+          user: zoomware
+      - name: Publish and verify NuGet packages
+        env:
+          EXPECTED_COMMIT: ${{ needs.prepare.outputs.commit }}
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+          PACKAGE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          for package_id in TypeAccessorLib TypeAccessorLib.Data; do
+            dotnet nuget push "artifacts/nuget/${package_id}.${PACKAGE_VERSION}.nupkg" \
+              --api-key "$NUGET_API_KEY" \
+              --source https://api.nuget.org/v3/index.json \
+              --no-symbols
+
+            normalized_id="${package_id,,}"
+            normalized_version="${PACKAGE_VERSION,,}"
+            package_url="https://api.nuget.org/v3-flatcontainer/$normalized_id/$normalized_version/$normalized_id.$normalized_version.nupkg"
+            local_directory="/tmp/${normalized_id}-local"
+            remote_directory="/tmp/${normalized_id}-remote"
+            payload_matches=false
+            for attempt in {1..120}; do
+              if curl --fail --location --silent --show-error "$package_url" --output /tmp/${normalized_id}.nupkg; then
+                rm -rf "$local_directory" "$remote_directory"
+                unzip -q "artifacts/nuget/${package_id}.${PACKAGE_VERSION}.nupkg" -d "$local_directory"
+                unzip -q /tmp/${normalized_id}.nupkg -d "$remote_directory"
+                nuspec="$(find "$remote_directory" -maxdepth 1 -type f -name '*.nuspec' -print -quit)"
+                if ! grep -Fq "<id>$package_id</id>" "$nuspec" ||
+                   ! grep -Fq "<version>$PACKAGE_VERSION</version>" "$nuspec" ||
+                   ! grep -Fq "commit=\"$EXPECTED_COMMIT\"" "$nuspec"; then
+                  echo "::error::Published NuGet package metadata does not match this release."
+                  exit 1
+                fi
+                payload_matches=true
+                while IFS= read -r local_file; do
+                  relative_path="${local_file#$local_directory/}"
+                  if ! cmp --silent "$local_file" "$remote_directory/$relative_path"; then
+                    payload_matches=false
+                    echo "::error::Published NuGet package payload differs: $relative_path"
+                    exit 1
+                  fi
+                done < <(find "$local_directory" -type f | sort)
+                while IFS= read -r remote_file; do
+                  relative_path="${remote_file#$remote_directory/}"
+                  if [ "$relative_path" != ".signature.p7s" ] && [ ! -f "$local_directory/$relative_path" ]; then
+                    payload_matches=false
+                    echo "::error::Published NuGet package contains unexpected content: $relative_path"
+                    exit 1
+                  fi
+                done < <(find "$remote_directory" -type f | sort)
+                break
+              fi
+              sleep 10
+            done
+            if [ ! -f /tmp/${normalized_id}.nupkg ]; then
+              echo "::error::Published NuGet package $package_id was not available after 20 minutes."
+              exit 1
+            fi
+            if [ "$payload_matches" = "true" ]; then
+              dotnet nuget push "artifacts/nuget/${package_id}.${PACKAGE_VERSION}.snupkg" \
+                --api-key "$NUGET_API_KEY" \
+                --source https://api.nuget.org/v3/index.json
+            fi
+          done
