@@ -25,6 +25,8 @@ jobs:
     environment: release
     permissions:
       contents: read
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -59,6 +61,9 @@ jobs:
             -o artifacts/packages -warnaserror /p:Version="$PACKAGE_VERSION"
           dotnet pack src/TypeAccessorLib.Data/TypeAccessorLib.Data.csproj -c Release \
             -o artifacts/packages -warnaserror /p:Version="$PACKAGE_VERSION"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: artifacts/packages/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-candidate-${{ inputs.version }}
