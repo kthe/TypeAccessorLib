@@ -150,6 +150,14 @@ jobs:
               fi
             done
           done
+          for package in artifacts/nuget/*.nupkg artifacts/nuget/*.snupkg; do
+            gh attestation verify "$package" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow kthe/TypeAccessorLib/.github/workflows/release.yml@refs/heads/main \
+              --source-digest "$EXPECTED_COMMIT" \
+              --source-ref refs/heads/main \
+              --deny-self-hosted-runners
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: nuget-packages-${{ steps.release.outputs.version }}
