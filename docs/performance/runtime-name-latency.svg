@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="340" viewBox="0 0 740 340" role="img" aria-labelledby="title">
+<title id="title">Warm runtime name lookup on a 64-member sensor model</title>
+<rect width="740" height="340" rx="12" fill="#f3f6fa"/>
+<g font-family="system-ui, sans-serif" fill="#20314a" font-size="13">
+<text x="20" y="30" font-size="18" font-weight="700">Warm runtime name lookup</text>
+<text x="20" y="53">64-member sensor model &#183; mean latency &#183; lower is better</text>
+<rect x="20" y="68" width="12" height="12" fill="#2465b1"/><text x="39" y="79">TypeAccessorLib</text>
+<rect x="172" y="68" width="12" height="12" fill="#a96115"/><text x="191" y="79">FastMember</text>
+<text x="20" y="117">.NET 11 &#183; Read</text>
+<rect x="158" y="100" width="172.39" height="12" rx="3" fill="#2465b1"/><text x="614" y="110">10.606 ns</text>
+<rect x="158" y="120" width="432.78" height="12" rx="3" fill="#a96115"/><text x="614" y="130">26.626 ns</text>
+<text x="20" y="172">.NET 11 &#183; Write</text>
+<rect x="158" y="155" width="136.47" height="12" rx="3" fill="#2465b1"/><text x="614" y="165">8.396 ns</text>
+<rect x="158" y="175" width="236.29" height="12" rx="3" fill="#a96115"/><text x="614" y="185">14.537 ns</text>
+<text x="20" y="227">.NET 10 &#183; Read</text>
+<rect x="158" y="210" width="211.22" height="12" rx="3" fill="#2465b1"/><text x="614" y="220">12.995 ns</text>
+<rect x="158" y="230" width="440" height="12" rx="3" fill="#a96115"/><text x="614" y="240">27.070 ns</text>
+<text x="20" y="282">.NET 10 &#183; Write</text>
+<rect x="158" y="265" width="98.29" height="12" rx="3" fill="#2465b1"/><text x="614" y="275">6.047 ns</text>
+<rect x="158" y="285" width="307.79" height="12" rx="3" fill="#a96115"/><text x="614" y="295">18.936 ns</text>
+</g></svg>

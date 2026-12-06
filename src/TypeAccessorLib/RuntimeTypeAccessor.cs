@@ -9,24 +9,23 @@ namespace TypeAccessorLib;
 /// <summary>Provides access to a reference type discovered at runtime.</summary>
 public abstract class RuntimeTypeAccessor
 {
-    private readonly Lazy<Func<object>> _constructor;
-    private readonly ConcurrentDictionary<ConstructorInfo, Lazy<Func<object?[], object>>> _constructors = new();
+    private readonly Lazy<ParameterlessConstructor> _defaultConstructor;
+    private readonly Lazy<ConcurrentDictionary<ConstructorInfo, Lazy<Func<object?[], object>>>> _constructors = new();
 
     /// <summary>Initializes the runtime type metadata.</summary>
     /// <param name="type">The inspected reference type.</param>
     private protected RuntimeTypeAccessor(Type type)
     {
         Type = type;
-        ConstructorInfo? constructor = type.GetConstructor(Type.EmptyTypes);
-        CanCreate = !type.IsAbstract && constructor is not null;
-        _constructor = new Lazy<Func<object>>(() => CompileConstructor(constructor));
+        _defaultConstructor = new(() => new ParameterlessConstructor(
+            type.IsAbstract ? null : type.GetConstructor(Type.EmptyTypes)));
     }
 
     /// <summary>Gets the inspected type.</summary>
     public Type Type { get; }
 
     /// <summary>Gets whether a public parameterless constructor is available on a non-abstract type.</summary>
-    public bool CanCreate { get; }
+    public bool CanCreate => _defaultConstructor.Value.IsAvailable;
 
     /// <summary>Gets the discovered public instance members.</summary>
     public abstract ReadOnlyCollection<RuntimeMemberAccessor> Members { get; }
@@ -46,8 +45,11 @@ public abstract class RuntimeTypeAccessor
     /// <exception cref="KeyNotFoundException">The member does not exist or is unsupported.</exception>
     /// <exception cref="InvalidOperationException">The member is not readable.</exception>
     /// <exception cref="InvalidCastException">The instance has an incompatible type.</exception>
-    [RequiresDynamicCode("Runtime accessors compile expression trees.")]
-    public object? Get(object instance, string name)
+    [RequiresDynamicCode("Runtime accessors generate code for member access.")]
+    public object? Get(object instance, string name) => ReadNamed(instance, name);
+
+    [RequiresDynamicCode("Runtime accessors generate code for member access.")]
+    private protected virtual object? ReadNamed(object instance, string name)
     {
         object? value = GetMember(name).Get(instance);
         return value;
@@ -87,8 +89,11 @@ public abstract class RuntimeTypeAccessor
     /// <exception cref="InvalidOperationException">The member is not writable.</exception>
     /// <exception cref="InvalidCastException">The instance or value has an incompatible type.</exception>
     /// <exception cref="NullReferenceException">Null was assigned to a non-nullable value type.</exception>
-    [RequiresDynamicCode("Runtime accessors compile expression trees.")]
-    public void Set(object instance, string name, object? value)
+    [RequiresDynamicCode("Runtime accessors generate code for member access.")]
+    public void Set(object instance, string name, object? value) => WriteNamed(instance, name, value);
+
+    [RequiresDynamicCode("Runtime accessors generate code for member access.")]
+    private protected virtual void WriteNamed(object instance, string name, object? value)
     {
         GetMember(name).Set(instance, value);
     }
@@ -120,7 +125,7 @@ public abstract class RuntimeTypeAccessor
             throw new InvalidOperationException($"Type '{Type}' has no usable public parameterless constructor.");
         }
 
-        object instance = _constructor.Value();
+        object instance = _defaultConstructor.Value.Factory.Value();
         return instance;
     }
 
@@ -187,7 +192,7 @@ public abstract class RuntimeTypeAccessor
             throw new InvalidOperationException($"No public constructor of '{Type}' matches the supplied arguments.");
         }
 
-        Lazy<Func<object?[], object>> factory = _constructors.GetOrAdd(
+        Lazy<Func<object?[], object>> factory = _constructors.Value.GetOrAdd(
             selected,
             static constructor => new Lazy<Func<object?[], object>>(() => CompileParameterizedConstructor(constructor)));
         object instance = factory.Value(arguments);
@@ -215,6 +220,12 @@ public abstract class RuntimeTypeAccessor
         return factory;
     }
 
+    private sealed class ParameterlessConstructor(ConstructorInfo? constructor)
+    {
+        internal bool IsAvailable { get; } = constructor is not null;
+        internal Lazy<Func<object>> Factory { get; } = new(() => CompileConstructor(constructor));
+    }
+
     /// <summary>Compiles a constructor delegate on first use.</summary>
     /// <param name="constructor">The discovered public constructor.</param>
     /// <returns>A constructor delegate.</returns>
@@ -239,24 +250,37 @@ public abstract class RuntimeTypeAccessor
 internal sealed class RuntimeTypeAccessor<T> : RuntimeTypeAccessor
     where T : class
 {
-    private readonly Dictionary<string, RuntimeMemberAccessor> _members;
+    private readonly TypeAccessor<T> _accessor;
+    private readonly Lazy<MemberIndex> _index;
 
     /// <summary>Creates runtime wrappers around shared generic members.</summary>
     /// <param name="accessor">The generic accessor.</param>
     internal RuntimeTypeAccessor(TypeAccessor<T> accessor)
         : base(typeof(T))
     {
-        _members = new Dictionary<string, RuntimeMemberAccessor>(StringComparer.Ordinal);
-        foreach (MemberAccessor<T> member in accessor.Members)
-        {
-            _members.Add(member.Name, new RuntimeMemberAccessor<T>(member));
-        }
-
-        Members = Array.AsReadOnly(_members.Values.ToArray());
+        _accessor = accessor;
+        _index = new(() => new MemberIndex(accessor.Members));
     }
 
     /// <inheritdoc />
-    public override ReadOnlyCollection<RuntimeMemberAccessor> Members { get; }
+    [RequiresDynamicCode("Runtime accessors generate code for member access.")]
+    private protected override object? ReadNamed(object instance, string name) =>
+        instance is T target ? _accessor.Get(target, name) : base.ReadNamed(instance, name);
+
+    /// <inheritdoc />
+    [RequiresDynamicCode("Runtime accessors generate code for member access.")]
+    private protected override void WriteNamed(object instance, string name, object? value)
+    {
+        if (instance is T target)
+        {
+            _accessor.Set(target, name, value);
+            return;
+        }
+        base.WriteNamed(instance, name, value);
+    }
+
+    /// <inheritdoc />
+    public override ReadOnlyCollection<RuntimeMemberAccessor> Members => _index.Value.Members;
 
     /// <inheritdoc />
     public override RuntimeMemberAccessor GetMember(string name)
@@ -264,11 +288,30 @@ internal sealed class RuntimeTypeAccessor<T> : RuntimeTypeAccessor
         ArgumentNullException.ThrowIfNull(name);
 
         // Match the generic API's explicit failure for unsupported or unknown names.
-        if (!_members.TryGetValue(name, out RuntimeMemberAccessor? member))
+        if (!_index.Value.ByName.TryGetValue(name, out RuntimeMemberAccessor? member))
         {
             throw new KeyNotFoundException($"Member '{name}' was not found on '{typeof(T)}'.");
         }
 
         return member;
+    }
+
+    private sealed class MemberIndex
+    {
+        internal readonly Dictionary<string, RuntimeMemberAccessor> ByName;
+        internal readonly ReadOnlyCollection<RuntimeMemberAccessor> Members;
+
+        internal MemberIndex(ReadOnlyCollection<MemberAccessor<T>> source)
+        {
+            ByName = new(source.Count, StringComparer.Ordinal);
+            var members = new RuntimeMemberAccessor[source.Count];
+            for (int i = 0; i < members.Length; i++)
+            {
+                var member = new RuntimeMemberAccessor<T>(source[i]);
+                members[i] = member;
+                ByName.Add(member.Name, member);
+            }
+            Members = Array.AsReadOnly(members);
+        }
     }
 }

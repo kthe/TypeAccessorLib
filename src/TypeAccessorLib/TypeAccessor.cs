@@ -54,19 +54,17 @@ public static class TypeAccessor
     [RequiresUnreferencedCode("Public members are discovered through reflection.")]
     private static RuntimeTypeAccessor CreateRuntime(Type type)
     {
-        MethodInfo? method = typeof(TypeAccessor).GetMethod(
-            nameof(CreateRuntimeGeneric),
-            BindingFlags.Static | BindingFlags.NonPublic);
-        // The adapter factory must exist for all supported runtime types.
-        if (method is null)
-        {
-            throw new InvalidOperationException("The runtime accessor factory could not be found.");
-        }
-
-        MethodInfo closed = method.MakeGenericMethod(type);
+        MethodInfo closed = RuntimeFactory.Definition.MakeGenericMethod(type);
         var factory = closed.CreateDelegate<Func<RuntimeTypeAccessor>>();
         RuntimeTypeAccessor accessor = factory();
         return accessor;
+    }
+
+    // Bind once for runtime-discovered types. The generic-only path skips this initialization.
+    private static class RuntimeFactory
+    {
+        internal static readonly MethodInfo Definition = typeof(TypeAccessor).GetMethod(
+            nameof(CreateRuntimeGeneric), BindingFlags.Static | BindingFlags.NonPublic)!;
     }
 
     /// <summary>Constructs a runtime adapter over the shared generic accessor.</summary>
