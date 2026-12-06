@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+**/.bdn/
+TestResults/
+artifacts/
+BenchmarkDotNet.Artifacts/
+.vs/

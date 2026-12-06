@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TypeAccessorLib/TypeAccessorLib.csproj" />
+    <Project Path="src/TypeAccessorLib.Data/TypeAccessorLib.Data.csproj" />
+    <Project Path="src/TypeAccessorLib.SourceGeneration/TypeAccessorLib.SourceGeneration.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TypeAccessorLib.Tests/TypeAccessorLib.Tests.csproj" />
+    <Project Path="tests/TypeAccessorLib.Data.Tests/TypeAccessorLib.Data.Tests.csproj" />
+    <Project Path="tests/TypeAccessorLib.Generator.Tests/TypeAccessorLib.Generator.Tests.csproj" />
+  </Folder>
+</Solution>

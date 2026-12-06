@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Reusable DbDataReader row mapping for TypeAccessorLib.</Description>
+    <PackageId>TypeAccessorLib.Data</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>kthe</Authors>
+    <RepositoryUrl>https://github.com/kthe/TypeAccessorLib</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/kthe/TypeAccessorLib</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TypeAccessorLib\TypeAccessorLib.csproj" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

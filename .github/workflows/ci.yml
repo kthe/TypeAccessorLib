@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, ${{ matrix.framework }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        framework: [net11.0, net10.0]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Test
+        run: dotnet test TypeAccessorLib.slnx -c Release --framework ${{ matrix.framework }} -warnaserror
+
+  packages:
+    name: Build and verify packages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Build benchmark projects
+        run: |
+          dotnet build benchmarks/TypeAccessorLib.Benchmarks/TypeAccessorLib.Benchmarks.csproj -c Release -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build benchmarks/TypeAccessorLib.Data.Benchmarks/TypeAccessorLib.Data.Benchmarks.csproj -c Release -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify formatting
+        run: |
+          dotnet restore TypeAccessorLib.slnx
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $projects = @(
+            "src/TypeAccessorLib/TypeAccessorLib.csproj",
+            "src/TypeAccessorLib.Data/TypeAccessorLib.Data.csproj",
+            "tests/TypeAccessorLib.Tests/TypeAccessorLib.Tests.csproj",
+            "tests/TypeAccessorLib.Data.Tests/TypeAccessorLib.Data.Tests.csproj",
+            "tests/TypeAccessorLib.Generator.Tests/TypeAccessorLib.Generator.Tests.csproj",
+            "benchmarks/TypeAccessorLib.Benchmarks/TypeAccessorLib.Benchmarks.csproj",
+            "benchmarks/TypeAccessorLib.Data.Benchmarks/TypeAccessorLib.Data.Benchmarks.csproj"
+          )
+          foreach ($project in $projects) {
+            foreach ($framework in @("net11.0", "net10.0")) {
+              dotnet format $project --framework $framework --verify-no-changes --no-restore --verbosity quiet
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
+          dotnet format src/TypeAccessorLib.SourceGeneration/TypeAccessorLib.SourceGeneration.csproj --framework netstandard2.0 --verify-no-changes --no-restore --verbosity quiet
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Pack
+        run: |
+          dotnet pack src/TypeAccessorLib/TypeAccessorLib.csproj -c Release -o artifacts/packages -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet pack src/TypeAccessorLib.Data/TypeAccessorLib.Data.csproj -c Release -o artifacts/packages -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify package assets
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          function Assert-PackageAssets([string] $path, [string[]] $assets) {
+            $package = [IO.Compression.ZipFile]::OpenRead($path)
+            try {
+              foreach ($asset in $assets) {
+                if ($null -eq $package.GetEntry($asset)) {
+                  throw "$path is missing $asset"
+                }
+              }
+            }
+            finally {
+              $package.Dispose()
+            }
+          }
+          $core = [xml](Get-Content src/TypeAccessorLib/TypeAccessorLib.csproj -Raw)
+          $data = [xml](Get-Content src/TypeAccessorLib.Data/TypeAccessorLib.Data.csproj -Raw)
+          $directory = Join-Path $env:GITHUB_WORKSPACE "artifacts/packages"
+          Assert-PackageAssets (Join-Path $directory "TypeAccessorLib.$($core.Project.PropertyGroup.Version).nupkg") @(
+            "README.md",
+            "analyzers/dotnet/cs/TypeAccessorLib.SourceGeneration.dll",
+            "docs/performance/elapsed-time.svg",
+            "docs/performance/allocation.svg",
+            "lib/net10.0/TypeAccessorLib.xml",
+            "lib/net11.0/TypeAccessorLib.xml"
+          )
+          Assert-PackageAssets (Join-Path $directory "TypeAccessorLib.Data.$($data.Project.PropertyGroup.Version).nupkg") @(
+            "README.md",
+            "lib/net10.0/TypeAccessorLib.Data.xml",
+            "lib/net11.0/TypeAccessorLib.Data.xml"
+          )
+      - name: Test packaged libraries and generator
+        run: |
+          $feed = Join-Path $env:GITHUB_WORKSPACE "artifacts/packages"
+          $cache = Join-Path $env:GITHUB_WORKSPACE "artifacts/package-smoke-cache"
+          dotnet restore tests/TypeAccessorLib.PackageSmoke/TypeAccessorLib.PackageSmoke.csproj --source $feed --packages $cache
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($framework in @("net11.0", "net10.0")) {
+            dotnet format tests/TypeAccessorLib.PackageSmoke/TypeAccessorLib.PackageSmoke.csproj --framework $framework --verify-no-changes --no-restore --verbosity quiet
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            dotnet run --project tests/TypeAccessorLib.PackageSmoke/TypeAccessorLib.PackageSmoke.csproj -c Release --framework $framework --no-restore -warnaserror
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Upload packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  native-aot:
+    name: Generated access Native AOT smoke test
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Publish and run
+        run: |
+          dotnet publish tests/TypeAccessorLib.AotSmoke/TypeAccessorLib.AotSmoke.csproj -c Release -r win-x64 -o artifacts/aot -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./artifacts/aot/TypeAccessorLib.AotSmoke.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
