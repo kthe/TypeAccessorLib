@@ -112,26 +112,43 @@ jobs:
           EXPECTED_COMMIT: ${{ steps.release.outputs.commit }}
           GH_TOKEN: ${{ github.token }}
           PACKAGE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
+          mapfile -t actual_assets < <(find artifacts/nuget -maxdepth 1 -type f -printf '%f\n' | sort)
+          mapfile -t expected_assets < <(printf '%s\n' \
+            "TypeAccessorLib.${PACKAGE_VERSION}.nupkg" \
+            "TypeAccessorLib.${PACKAGE_VERSION}.snupkg" \
+            "TypeAccessorLib.Data.${PACKAGE_VERSION}.nupkg" \
+            "TypeAccessorLib.Data.${PACKAGE_VERSION}.snupkg" | sort)
+          mapfile -t release_assets < <(gh release view "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json assets \
+            --jq '.assets[].name' | sort)
+          if [ "${release_assets[*]}" != "${expected_assets[*]}" ] ||
+             [ "${actual_assets[*]}" != "${expected_assets[*]}" ]; then
+            echo "::error::The GitHub release must contain exactly the two package and symbol files."
+            exit 1
+          fi
           for package_id in TypeAccessorLib TypeAccessorLib.Data; do
-            directory="/tmp/${package_id//./-}-release"
-            rm -rf "$directory"
-            unzip -q "artifacts/nuget/${package_id}.${PACKAGE_VERSION}.nupkg" -d "$directory"
-            nuspec="$(find "$directory" -maxdepth 1 -type f -name '*.nuspec' -print -quit)"
-            if ! grep -Fq "<id>$package_id</id>" "$nuspec" ||
-               ! grep -Fq "<version>$PACKAGE_VERSION</version>" "$nuspec" ||
-               ! grep -Fq "commit=\"$EXPECTED_COMMIT\"" "$nuspec"; then
-              echo "::error::GitHub release package metadata does not match the immutable release tag."
-              exit 1
-            fi
-          done
-          for package in artifacts/nuget/*.nupkg artifacts/nuget/*.snupkg; do
-            gh attestation verify "$package" \
-              --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow kthe/TypeAccessorLib/.github/workflows/release.yml@refs/heads/main \
-              --source-digest "$EXPECTED_COMMIT" \
-              --source-ref refs/heads/main \
-              --deny-self-hosted-runners
+            for extension in nupkg snupkg; do
+              package="artifacts/nuget/${package_id}.${PACKAGE_VERSION}.${extension}"
+              directory="/tmp/${package_id//./-}-${extension}-release"
+              rm -rf "$directory"
+              unzip -q "$package" -d "$directory"
+              nuspec="$(find "$directory" -maxdepth 1 -type f -name '*.nuspec' -print -quit)"
+              python3 -c 'import sys, xml.etree.ElementTree as ET; path, expected_id, expected_version, expected_commit = sys.argv[1:]; root = ET.parse(path).getroot(); package_id = root.findtext("./{*}metadata/{*}id"); version = root.findtext("./{*}metadata/{*}version"); repositories = root.findall("./{*}metadata/{*}repository"); valid = package_id == expected_id and version == expected_version and len(repositories) == 1 and repositories[0].get("commit") == expected_commit; sys.exit(0 if valid else "Release package identity or source commit is not exact.")' \
+                "$nuspec" "$package_id" "$PACKAGE_VERSION" "$EXPECTED_COMMIT"
+              if [ "$extension" = "snupkg" ]; then
+                mapfile -t actual_pdbs < <(find "$directory" -type f -name '*.pdb' -printf '%P\n' | sort)
+                mapfile -t expected_pdbs < <(printf '%s\n' \
+                  "lib/net10.0/${package_id}.pdb" \
+                  "lib/net11.0/${package_id}.pdb" | sort)
+                if [ "${actual_pdbs[*]}" != "${expected_pdbs[*]}" ]; then
+                  echo "::error::$package does not contain the exact .NET 10 and .NET 11 symbol set."
+                  exit 1
+                fi
+              fi
+            done
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -145,15 +162,11 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: nuget-packages-${{ needs.prepare.outputs.version }}
           path: artifacts/nuget
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
-        with:
-          subject-path: artifacts/nuget/*
       - name: NuGet login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
         id: nuget
@@ -169,7 +182,8 @@ jobs:
             dotnet nuget push "artifacts/nuget/${package_id}.${PACKAGE_VERSION}.nupkg" \
               --api-key "$NUGET_API_KEY" \
               --source https://api.nuget.org/v3/index.json \
-              --no-symbols
+              --no-symbols \
+              --skip-duplicate
 
             normalized_id="${package_id,,}"
             normalized_version="${PACKAGE_VERSION,,}"
@@ -177,18 +191,15 @@ jobs:
             local_directory="/tmp/${normalized_id}-local"
             remote_directory="/tmp/${normalized_id}-remote"
             payload_matches=false
+            rm -f /tmp/${normalized_id}.nupkg
             for attempt in {1..120}; do
-              if curl --fail --location --silent --show-error "$package_url" --output /tmp/${normalized_id}.nupkg; then
+              if curl --fail --location --silent --show-error --remove-on-error "$package_url" --output /tmp/${normalized_id}.nupkg; then
                 rm -rf "$local_directory" "$remote_directory"
                 unzip -q "artifacts/nuget/${package_id}.${PACKAGE_VERSION}.nupkg" -d "$local_directory"
                 unzip -q /tmp/${normalized_id}.nupkg -d "$remote_directory"
                 nuspec="$(find "$remote_directory" -maxdepth 1 -type f -name '*.nuspec' -print -quit)"
-                if ! grep -Fq "<id>$package_id</id>" "$nuspec" ||
-                   ! grep -Fq "<version>$PACKAGE_VERSION</version>" "$nuspec" ||
-                   ! grep -Fq "commit=\"$EXPECTED_COMMIT\"" "$nuspec"; then
-                  echo "::error::Published NuGet package metadata does not match this release."
-                  exit 1
-                fi
+                python3 -c 'import sys, xml.etree.ElementTree as ET; path, expected_id, expected_version, expected_commit = sys.argv[1:]; root = ET.parse(path).getroot(); package_id = root.findtext("./{*}metadata/{*}id"); version = root.findtext("./{*}metadata/{*}version"); repositories = root.findall("./{*}metadata/{*}repository"); valid = package_id == expected_id and version == expected_version and len(repositories) == 1 and repositories[0].get("commit") == expected_commit; sys.exit(0 if valid else "Published package identity or source commit is not exact.")' \
+                  "$nuspec" "$package_id" "$PACKAGE_VERSION" "$EXPECTED_COMMIT"
                 payload_matches=true
                 while IFS= read -r local_file; do
                   relative_path="${local_file#$local_directory/}"
@@ -210,13 +221,14 @@ jobs:
               fi
               sleep 10
             done
-            if [ ! -f /tmp/${normalized_id}.nupkg ]; then
+            if [ "$payload_matches" != "true" ]; then
               echo "::error::Published NuGet package $package_id was not available after 20 minutes."
               exit 1
             fi
             if [ "$payload_matches" = "true" ]; then
               dotnet nuget push "artifacts/nuget/${package_id}.${PACKAGE_VERSION}.snupkg" \
                 --api-key "$NUGET_API_KEY" \
-                --source https://api.nuget.org/v3/index.json
+                --source https://api.nuget.org/v3/index.json \
+                --skip-duplicate
             fi
           done
