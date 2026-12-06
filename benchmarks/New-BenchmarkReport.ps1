@@ -263,6 +263,14 @@ foreach ($metric in @("Time", "Allocation"))
     $svgPath = Join-Path $RunDirectory $fileName
     [IO.File]::WriteAllText($svgPath, $svg.ToString(), [Text.UTF8Encoding]::new($false))
     Write-Host "Created $svgPath"
+
+    if ($PublishSnapshot)
+    {
+        $snapshotDirectory = Join-Path $PSScriptRoot "..\docs\performance"
+        [void](New-Item -ItemType Directory -Path $snapshotDirectory -Force)
+        Copy-Item -LiteralPath $svgPath -Destination (Join-Path $snapshotDirectory $fileName) -Force
+        Write-Host "Updated snapshot $snapshotDirectory\$fileName"
+    }
 }
 
 if ($PublishSnapshot)

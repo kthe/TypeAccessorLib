@@ -7,9 +7,9 @@ the .NET 10 run.
 Times are mean nanoseconds per operation. Allocation is managed bytes per
 operation.
 
-![Elapsed time comparison for property reads and writes](elapsed-time.svg)
+![Historical elapsed time comparison for property reads and writes](elapsed-time-historical.svg)
 
-![Managed allocation comparison for property reads and writes](allocation.svg)
+![Historical managed allocation comparison for property reads and writes](allocation-historical.svg)
 
 | Implementation | Runtime | Read | Read allocation | Write | Write allocation |
 |---|---|---:|---:|---:|---:|

@@ -179,6 +179,8 @@ if ($platform.Count -ne 1 -or !$fastVersion)
 
 $begin = '<!-- BEGIN BENCHMARK SNAPSHOT -->'
 $end = '<!-- END BENCHMARK SNAPSHOT -->'
+$accessBegin = '<!-- BEGIN ACCESS PATH SNAPSHOT -->'
+$accessEnd = '<!-- END ACCESS PATH SNAPSHOT -->'
 $stamp = $MeasuredOn.ToString('yyyy-MM-dd', $invariant)
 $markdown = @(
     $begin
@@ -222,11 +224,48 @@ $markdown = @(
     $startupRows
     $end
 ) -join [Environment]::NewLine
+$accessRows = @(
+    foreach ($row in $pathRows)
+    {
+        foreach ($framework in 'net11.0', 'net10.0')
+        {
+            $runtime = ".NET $($framework.Substring(3, 2))"
+            $read = $row.Values["$runtime|Read"] -split ' / ', 2
+            $write = $row.Values["$runtime|Write"] -split ' / ', 2
+            if ($read.Count -ne 2 -or $write.Count -ne 2)
+            {
+                throw "Invalid path snapshot values for $($row.Name) on $runtime."
+            }
+            "| $($row.Name) | $runtime | $($read[0]) | $($read[1]) | $($write[0]) | $($write[1]) |"
+        }
+    }
+)
+$accessMarkdown = @(
+    $accessBegin
+    'These charts and the table use the same latest run as the results above. This'
+    'single-int-property view compares API paths; the multi-shape measurements are'
+    'listed in the latest results section. The original pre-optimization run is'
+    'archived in [historical single-property results](docs/performance/single-property-history.md).'
+    ''
+    '![Elapsed time comparison for property reads and writes](docs/performance/elapsed-time.svg)'
+    ''
+    '![Managed allocation comparison for property reads and writes](docs/performance/allocation.svg)'
+    ''
+    '| Implementation | Runtime | Read | Read allocation | Write | Write allocation |'
+    '|---|---|---:|---:|---:|---:|'
+    $accessRows
+    $accessEnd
+) -join [Environment]::NewLine
 $readme = [IO.File]::ReadAllText($readmePath)
 $marker = [regex]::new("(?s)$([regex]::Escape($begin)).*?$([regex]::Escape($end))")
 if ($marker.Matches($readme).Count -ne 1)
 {
     throw 'Expected a single benchmark snapshot in README.md.'
+}
+$accessMarker = [regex]::new("(?s)$([regex]::Escape($accessBegin)).*?$([regex]::Escape($accessEnd))")
+if ($accessMarker.Matches($readme).Count -ne 1)
+{
+    throw 'Expected a single access path snapshot in README.md.'
 }
 
 $maximum = ($warmRows | ForEach-Object { $_.RuntimeTime; $_.FastTime } | Measure-Object -Maximum).Maximum
@@ -263,5 +302,7 @@ for ($i = 0; $i -lt $warmRows.Count; $i++)
 [void]$svg.AppendLine('</g></svg>')
 
 [IO.File]::WriteAllText($chartPath, $svg.ToString(), $utf8)
-[IO.File]::WriteAllText($readmePath, $marker.Replace($readme, { param($match) $markdown }, 1), $utf8)
-Write-Host 'Updated README.md and the runtime-name latency chart.'
+$readme = $marker.Replace($readme, { param($match) $markdown }, 1)
+$readme = $accessMarker.Replace($readme, { param($match) $accessMarkdown }, 1)
+[IO.File]::WriteAllText($readmePath, $readme, $utf8)
+Write-Host 'Updated README.md and benchmark charts.'

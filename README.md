@@ -377,14 +377,11 @@ the runtime paths require dynamic code and reflection.
 
 ### Example results
 
-The table below is the original single-property comparison. Current
-runtime-name results for several model shapes and API paths appear above.
-
-Short run on December 6, 2026: Windows 11, AMD Ryzen 5 5600X, .NET 11.0.0
-and .NET 10.0.15, SDK 11.0.100, BenchmarkDotNet 0.16.0-preview.2, uncommitted
-implementation. The .NET 11 run preceded the .NET 10 run.
-Times are mean nanoseconds per operation; allocation is managed bytes per
-operation.
+<!-- BEGIN ACCESS PATH SNAPSHOT -->
+These charts and the table use the same latest run as the results above. This
+single-int-property view compares API paths; the multi-shape measurements are
+listed in the latest results section. The original pre-optimization run is
+archived in [historical single-property results](docs/performance/single-property-history.md).
 
 ![Elapsed time comparison for property reads and writes](docs/performance/elapsed-time.svg)
 
@@ -392,22 +389,18 @@ operation.
 
 | Implementation | Runtime | Read | Read allocation | Write | Write allocation |
 |---|---|---:|---:|---:|---:|
-| Direct C# | .NET 11 | 0.97 ns | 0 B | 0.96 ns | 0 B |
-| Direct C# | .NET 10 | 0.95 ns | 0 B | 0.92 ns | 0 B |
-| Cached reflection | .NET 11 | 9.69 ns | 24 B | 11.81 ns | 24 B |
-| Cached reflection | .NET 10 | 10.35 ns | 24 B | 15.72 ns | 24 B |
-| FastMember, named | .NET 11 | 10.39 ns | 24 B | 10.35 ns | 24 B |
-| FastMember, named | .NET 10 | 12.39 ns | 24 B | 13.51 ns | 24 B |
-| TypeAccessorLib, named | .NET 11 | 16.47 ns | 24 B | 18.79 ns | 24 B |
-| TypeAccessorLib, named | .NET 10 | 13.95 ns | 24 B | 13.61 ns | 24 B |
-| TypeAccessorLib, pre-resolved typed | .NET 11 | 2.08 ns | 0 B | 2.23 ns | 0 B |
-| TypeAccessorLib, pre-resolved typed | .NET 10 | 2.15 ns | 0 B | 2.71 ns | 0 B |
-| Generated, named | .NET 11 | 8.89 ns | 0 B | 10.29 ns | 24 B |
-| Generated, named | .NET 10 | 8.48 ns | 0 B | 10.79 ns | 24 B |
-| Generated, pre-resolved typed | .NET 11 | 1.36 ns | 0 B | 1.74 ns | 0 B |
-| Generated, pre-resolved typed | .NET 10 | 1.48 ns | 0 B | 1.56 ns | 0 B |
-
-This short run is illustrative, not a general performance claim: the named
-results vary and confidence intervals are wide. Typed access does not perform
-a name lookup per operation; allocation results can also depend on JIT
-optimizations in this particular workload.
+| Direct C# | .NET 11 | 1.0297 ns | 0 B | 0.9939 ns | 0 B |
+| Direct C# | .NET 10 | 1.0833 ns | 0 B | 0.9546 ns | 0 B |
+| Cached reflection | .NET 11 | 9.9429 ns | 24 B | 12.8452 ns | 24 B |
+| Cached reflection | .NET 10 | 11.5196 ns | 24 B | 12.7082 ns | 24 B |
+| FastMember (named) | .NET 11 | 10.8739 ns | 24 B | 11.6067 ns | 24 B |
+| FastMember (named) | .NET 10 | 13.2353 ns | 24 B | 11.3926 ns | 24 B |
+| TypeAccessorLib (named) | .NET 11 | 4.7793 ns | 24 B | 5.4186 ns | 24 B |
+| TypeAccessorLib (named) | .NET 10 | 4.9891 ns | 24 B | 5.6167 ns | 24 B |
+| TypeAccessorLib (typed) | .NET 11 | 2.2992 ns | 0 B | 2.2677 ns | 0 B |
+| TypeAccessorLib (typed) | .NET 10 | 2.3688 ns | 0 B | 2.2354 ns | 0 B |
+| Generated (named) | .NET 11 | 11.4020 ns | 0 B | 13.0181 ns | 24 B |
+| Generated (named) | .NET 10 | 8.4717 ns | 0 B | 11.4658 ns | 24 B |
+| Generated (typed) | .NET 11 | 1.3765 ns | 0 B | 1.4821 ns | 0 B |
+| Generated (typed) | .NET 10 | 1.4845 ns | 0 B | 1.5640 ns | 0 B |
+<!-- END ACCESS PATH SNAPSHOT -->
