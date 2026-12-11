@@ -23,10 +23,10 @@ operation.
 | TypeAccessorLib, named | .NET 10 | 13.95 ns | 24 B | 13.61 ns | 24 B |
 | TypeAccessorLib, pre-resolved typed | .NET 11 | 2.08 ns | 0 B | 2.23 ns | 0 B |
 | TypeAccessorLib, pre-resolved typed | .NET 10 | 2.15 ns | 0 B | 2.71 ns | 0 B |
-| Generated, named | .NET 11 | 8.89 ns | 0 B | 10.29 ns | 24 B |
-| Generated, named | .NET 10 | 8.48 ns | 0 B | 10.79 ns | 24 B |
-| Generated, pre-resolved typed | .NET 11 | 1.36 ns | 0 B | 1.74 ns | 0 B |
-| Generated, pre-resolved typed | .NET 10 | 1.48 ns | 0 B | 1.56 ns | 0 B |
+| TypeAccessorLib generated (named) | .NET 11 | 8.89 ns | 0 B | 10.29 ns | 24 B |
+| TypeAccessorLib generated (named) | .NET 10 | 8.48 ns | 0 B | 10.79 ns | 24 B |
+| TypeAccessorLib generated (typed) | .NET 11 | 1.36 ns | 0 B | 1.74 ns | 0 B |
+| TypeAccessorLib generated (typed) | .NET 10 | 1.48 ns | 0 B | 1.56 ns | 0 B |
 
 The named results vary and confidence intervals are wide in this short run.
 Typed access uses a member resolved before timing. Allocation results can
