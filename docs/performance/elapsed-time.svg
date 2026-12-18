@@ -13,10 +13,10 @@
 <text x="30" y="372">TypeAccessorLib, named .NET 10</text><rect x="316" y="361" width="54.66" height="14" rx="3" fill="#2465b1"/><text x="556" y="372" text-anchor="end">4.99 ns/op</text>
 <text x="30" y="408">TypeAccessorLib, pre-resolved typed .NET 11</text><rect x="316" y="397" width="25.19" height="14" rx="3" fill="#6541a5"/><text x="556" y="408" text-anchor="end">2.3 ns/op</text>
 <text x="30" y="444">TypeAccessorLib, pre-resolved typed .NET 10</text><rect x="316" y="433" width="25.95" height="14" rx="3" fill="#6541a5"/><text x="556" y="444" text-anchor="end">2.37 ns/op</text>
-<text x="30" y="480">Generated, named .NET 11</text><rect x="316" y="469" width="124.92" height="14" rx="3" fill="#27805e"/><text x="556" y="480" text-anchor="end">11.4 ns/op</text>
-<text x="30" y="516">Generated, named .NET 10</text><rect x="316" y="505" width="92.81" height="14" rx="3" fill="#27805e"/><text x="556" y="516" text-anchor="end">8.47 ns/op</text>
-<text x="30" y="552">Generated, pre-resolved typed .NET 11</text><rect x="316" y="541" width="15.08" height="14" rx="3" fill="#114e3a"/><text x="556" y="552" text-anchor="end">1.38 ns/op</text>
-<text x="30" y="588">Generated, pre-resolved typed .NET 10</text><rect x="316" y="577" width="16.26" height="14" rx="3" fill="#114e3a"/><text x="556" y="588" text-anchor="end">1.48 ns/op</text>
+<text x="30" y="480">TypeAccessorLib generated (named) .NET 11</text><rect x="316" y="469" width="124.92" height="14" rx="3" fill="#27805e"/><text x="556" y="480" text-anchor="end">11.4 ns/op</text>
+<text x="30" y="516">TypeAccessorLib generated (named) .NET 10</text><rect x="316" y="505" width="92.81" height="14" rx="3" fill="#27805e"/><text x="556" y="516" text-anchor="end">8.47 ns/op</text>
+<text x="30" y="552">TypeAccessorLib generated (typed) .NET 11</text><rect x="316" y="541" width="15.08" height="14" rx="3" fill="#114e3a"/><text x="556" y="552" text-anchor="end">1.38 ns/op</text>
+<text x="30" y="588">TypeAccessorLib generated (typed) .NET 10</text><rect x="316" y="577" width="16.26" height="14" rx="3" fill="#114e3a"/><text x="556" y="588" text-anchor="end">1.48 ns/op</text>
 <rect x="588" y="66" width="556" height="574" rx="12" fill="white" stroke="#dce4ef"/>
 <text x="602" y="91" font-size="16" font-weight="bold">Write</text>
 <text x="602" y="120">Direct C# .NET 11</text><rect x="888" y="109" width="11.07" height="14" rx="3" fill="#6b7788"/><text x="1128" y="120" text-anchor="end">0.99 ns/op</text>
@@ -29,8 +29,8 @@
 <text x="602" y="372">TypeAccessorLib, named .NET 10</text><rect x="888" y="361" width="62.56" height="14" rx="3" fill="#2465b1"/><text x="1128" y="372" text-anchor="end">5.62 ns/op</text>
 <text x="602" y="408">TypeAccessorLib, pre-resolved typed .NET 11</text><rect x="888" y="397" width="25.26" height="14" rx="3" fill="#6541a5"/><text x="1128" y="408" text-anchor="end">2.27 ns/op</text>
 <text x="602" y="444">TypeAccessorLib, pre-resolved typed .NET 10</text><rect x="888" y="433" width="24.9" height="14" rx="3" fill="#6541a5"/><text x="1128" y="444" text-anchor="end">2.24 ns/op</text>
-<text x="602" y="480">Generated, named .NET 11</text><rect x="888" y="469" width="145" height="14" rx="3" fill="#27805e"/><text x="1128" y="480" text-anchor="end">13.02 ns/op</text>
-<text x="602" y="516">Generated, named .NET 10</text><rect x="888" y="505" width="127.71" height="14" rx="3" fill="#27805e"/><text x="1128" y="516" text-anchor="end">11.47 ns/op</text>
-<text x="602" y="552">Generated, pre-resolved typed .NET 11</text><rect x="888" y="541" width="16.51" height="14" rx="3" fill="#114e3a"/><text x="1128" y="552" text-anchor="end">1.48 ns/op</text>
-<text x="602" y="588">Generated, pre-resolved typed .NET 10</text><rect x="888" y="577" width="17.42" height="14" rx="3" fill="#114e3a"/><text x="1128" y="588" text-anchor="end">1.56 ns/op</text>
+<text x="602" y="480">TypeAccessorLib generated (named) .NET 11</text><rect x="888" y="469" width="145" height="14" rx="3" fill="#27805e"/><text x="1128" y="480" text-anchor="end">13.02 ns/op</text>
+<text x="602" y="516">TypeAccessorLib generated (named) .NET 10</text><rect x="888" y="505" width="127.71" height="14" rx="3" fill="#27805e"/><text x="1128" y="516" text-anchor="end">11.47 ns/op</text>
+<text x="602" y="552">TypeAccessorLib generated (typed) .NET 11</text><rect x="888" y="541" width="16.51" height="14" rx="3" fill="#114e3a"/><text x="1128" y="552" text-anchor="end">1.48 ns/op</text>
+<text x="602" y="588">TypeAccessorLib generated (typed) .NET 10</text><rect x="888" y="577" width="17.42" height="14" rx="3" fill="#114e3a"/><text x="1128" y="588" text-anchor="end">1.56 ns/op</text>
 </g></svg>

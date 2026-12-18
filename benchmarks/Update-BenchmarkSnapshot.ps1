@@ -131,8 +131,8 @@ $pathLabels = @{
     FastMember = 'FastMember (named)'
     Named = 'TypeAccessorLib (named)'
     Typed = 'TypeAccessorLib (typed)'
-    GeneratedNamed = 'Generated (named)'
-    GeneratedTyped = 'Generated (typed)'
+    GeneratedNamed = 'TypeAccessorLib generated (named)'
+    GeneratedTyped = 'TypeAccessorLib generated (typed)'
 }
 $pathRows = @(
     foreach ($implementation in @('Direct', 'Reflection', 'FastMember', 'Named', 'Typed', 'GeneratedNamed', 'GeneratedTyped'))

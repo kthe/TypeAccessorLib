@@ -22,8 +22,8 @@ $labels = @{
     FastMember = "FastMember, named"
     Named = "TypeAccessorLib, named"
     Typed = "TypeAccessorLib, pre-resolved typed"
-    GeneratedNamed = "Generated, named"
-    GeneratedTyped = "Generated, pre-resolved typed"
+    GeneratedNamed = "TypeAccessorLib generated (named)"
+    GeneratedTyped = "TypeAccessorLib generated (typed)"
 }
 $colors = @{
     Direct = "#6b7788"

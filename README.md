@@ -275,8 +275,8 @@ Reads and writes to one int property. The typed paths resolve the member before 
 | FastMember (named) | 10.8739 ns / 24 B | 11.6067 ns / 24 B | 13.2353 ns / 24 B | 11.3926 ns / 24 B |
 | TypeAccessorLib (named) | 4.7793 ns / 24 B | 5.4186 ns / 24 B | 4.9891 ns / 24 B | 5.6167 ns / 24 B |
 | TypeAccessorLib (typed) | 2.2992 ns / 0 B | 2.2677 ns / 0 B | 2.3688 ns / 0 B | 2.2354 ns / 0 B |
-| Generated (named) | 11.4020 ns / 0 B | 13.0181 ns / 24 B | 8.4717 ns / 0 B | 11.4658 ns / 24 B |
-| Generated (typed) | 1.3765 ns / 0 B | 1.4821 ns / 0 B | 1.4845 ns / 0 B | 1.5640 ns / 0 B |
+| TypeAccessorLib generated (named) | 11.4020 ns / 0 B | 13.0181 ns / 24 B | 8.4717 ns / 0 B | 11.4658 ns / 24 B |
+| TypeAccessorLib generated (typed) | 1.3765 ns / 0 B | 1.4821 ns / 0 B | 1.4845 ns / 0 B | 1.5640 ns / 0 B |
 
 ![Warm runtime name lookup latency for TypeAccessorLib and FastMember](docs/performance/runtime-name-latency.svg)
 
@@ -360,9 +360,10 @@ member.Set(person, 42);
 int age = member.Get(person);
 ```
 
-**Generated, named** uses the source-generated contract instead of runtime
-discovery and compiled expressions. It still looks up the name and uses an
-object-based API; boxing can be affected by JIT optimizations.
+**TypeAccessorLib generated (named)** uses the library's source-generated
+contract instead of runtime discovery and compiled expressions. It still looks
+up the name and uses an object-based API; boxing can be affected by JIT
+optimizations.
 
 ```csharp
 var accessor = PersonAccessors.Person;
@@ -370,8 +371,8 @@ accessor.Set(person, nameof(Person.Age), 42);
 int age = (int)accessor.Get(person, nameof(Person.Age))!;
 ```
 
-**Generated, pre-resolved typed** resolves a generated member once, then uses
-typed calls without name lookup or value boxing.
+**TypeAccessorLib generated (typed)** resolves a source-generated member once,
+then uses typed calls without name lookup or value boxing.
 
 ```csharp
 var member = PersonAccessors.Person.GetMember<int>(nameof(Person.Age));
@@ -407,8 +408,8 @@ archived in [historical single-property results](docs/performance/single-propert
 | TypeAccessorLib (named) | .NET 10 | 4.9891 ns | 24 B | 5.6167 ns | 24 B |
 | TypeAccessorLib (typed) | .NET 11 | 2.2992 ns | 0 B | 2.2677 ns | 0 B |
 | TypeAccessorLib (typed) | .NET 10 | 2.3688 ns | 0 B | 2.2354 ns | 0 B |
-| Generated (named) | .NET 11 | 11.4020 ns | 0 B | 13.0181 ns | 24 B |
-| Generated (named) | .NET 10 | 8.4717 ns | 0 B | 11.4658 ns | 24 B |
-| Generated (typed) | .NET 11 | 1.3765 ns | 0 B | 1.4821 ns | 0 B |
-| Generated (typed) | .NET 10 | 1.4845 ns | 0 B | 1.5640 ns | 0 B |
+| TypeAccessorLib generated (named) | .NET 11 | 11.4020 ns | 0 B | 13.0181 ns | 24 B |
+| TypeAccessorLib generated (named) | .NET 10 | 8.4717 ns | 0 B | 11.4658 ns | 24 B |
+| TypeAccessorLib generated (typed) | .NET 11 | 1.3765 ns | 0 B | 1.4821 ns | 0 B |
+| TypeAccessorLib generated (typed) | .NET 10 | 1.4845 ns | 0 B | 1.5640 ns | 0 B |
 <!-- END ACCESS PATH SNAPSHOT -->
